@@ -1431,11 +1431,10 @@ function renderParcelas(){
   });
   document.getElementById('prev-parcelas-tl').innerHTML=html;
 
-  const alivios=[
-    {mes:'Set/26',desc:'Neg. Cond. Jardim Toscana quitada',eco:770,tipo:'green'},
-    {mes:'Out/26',desc:'Consultoria recorrente encerra (−R$3.500 receita)',eco:0,tipo:'amber'},
-    {mes:'Nov/26',desc:'Viagem Selena quitada',eco:730,tipo:'green'},
-  ];
+  const alivios=getParcelasAtivas().map(p=>{
+    const fim=mesIdx(mesSel)+(p.parcTotal-p.parcAtual)-1;
+    return{fim,mes:MN[((fim-1)%12+12)%12]+'/'+String(26+Math.floor((fim-1)/12)),desc:p.nome+' quitada',eco:getValConta(p),tipo:'green'};
+  }).sort((a,b)=>a.fim-b.fim);
   document.getElementById('prev-alivios').innerHTML=alivios.map(a=>`
     <div class="row">
       <div><span class="badge badge-${a.tipo}" style="margin-right:6px">${a.mes}</span>${a.desc}</div>
