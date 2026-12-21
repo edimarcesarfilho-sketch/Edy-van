@@ -461,11 +461,11 @@ const CONTAS_BASE = {
     {id:'cond',desc:'Condomínio',val:965.39,dia:5,parcTotal:0,parcAtual:0},
     {id:'tel',desc:'Telefone',val:392.89,dia:10,parcTotal:0,parcAtual:0},
     {id:'pos',desc:'Pós Edimar',val:505.41,dia:10,parcTotal:0,parcAtual:0},
-    {id:'carro',desc:'Carro 01/48',val:2100,dia:12,parcTotal:48,parcAtual:1},
+    {id:'carro',desc:'Carro',val:2100,dia:12,parcTotal:48,parcAtual:1,parcRef:{mes:6,atual:1}},
   ],
   ciclo2:[
     {id:'luz',desc:'Luz',val:1361,dia:20,parcTotal:0,parcAtual:0},
-    {id:'finapto',desc:'Financiamento Apto',val:2464.87,dia:20,parcTotal:0,parcAtual:0},
+    {id:'finapto',desc:'Financiamento Apto',val:2479.66,dia:20,parcTotal:0,parcAtual:0},
     {id:'psico',desc:'Psicóloga',val:1280,dia:20,parcTotal:0,parcAtual:0},
     {id:'nubank',desc:'Nubank Vanessa',val:1200,dia:20,parcTotal:0,parcAtual:0},
     {id:'itau',desc:'Itaú Vanessa',val:511.81,dia:20,parcTotal:0,parcAtual:0},
@@ -473,20 +473,17 @@ const CONTAS_BASE = {
     {id:'stream',desc:'Streaming',val:80,dia:20,parcTotal:0,parcAtual:0},
     {id:'roni',desc:'Cartão Roni',val:392.60,dia:20,parcTotal:0,parcAtual:0},
     {id:'simone',desc:'Simone',val:600,dia:21,parcTotal:0,parcAtual:0},
-    {id:'negcond',desc:'Neg. Cond. Jardim Toscana',val:770.10,dia:22,parcTotal:3,parcAtual:1},
-    {id:'negtiau',desc:'Neg. Itaú 12/61',val:365.08,dia:27,parcTotal:61,parcAtual:12},
+    {id:'negcond',desc:'Neg. Cond. Jardim Toscana',val:770.10,dia:22,parcTotal:3,parcAtual:1,fimMes:9},
+    {id:'negtiau',desc:'Neg. Itaú',val:365.08,dia:27,parcTotal:61,parcAtual:16,parcRef:{mes:12,atual:16}},
     {id:'internet',desc:'Internet',val:182.26,dia:20,parcTotal:0,parcAtual:0},
-    {id:'viagem_sel_c',desc:'Viagem Selena',val:729.85,dia:21,parcTotal:7,parcAtual:3},
+    {id:'viagem_sel_c',desc:'Viagem Selena',val:729.85,dia:21,parcTotal:7,parcAtual:3,fimMes:11},
   ]
 };
 
 const DIVIDAS_PARCELAS_BASE = [
-  {id:'negcond_d',desc:'Neg. Cond. Jardim Toscana',parcela:770.10,parcAtual:1,parcTotal:5,termino:'Out/26',total:3850.52},
-  {id:'negtiau_d',desc:'Neg. Itaú Edimar',parcela:365.08,parcAtual:10,parcTotal:61,termino:'2030',total:18606.08},
-  {id:'viagem_d',desc:'Viagem Selena',parcela:729.85,parcAtual:1,parcTotal:6,termino:'Dez/26',total:3649.25},
+  {id:'negtiau_d',desc:'Neg. Itaú Edimar',parcela:365.08,parcAtual:16,parcTotal:61,termino:'2030',total:18606.08},
 ];
 const DIVIDAS_PARADAS_BASE = [
-  {id:'pirueta',desc:'Pirueta',total:12000,obs:'Sem data definida'},
   {id:'ceuma',desc:'CEUMA Vanessa',total:2300,obs:'Sem data definida'},
   {id:'ballet',desc:'Ballet de Selena',total:713.50,obs:'Sem data definida'},
   {id:'iptu21',desc:'IPTU 2021',total:2059.80,obs:'Sem data definida'},
@@ -598,20 +595,22 @@ function getContas(ciclo){
   // Firebase pode converter array em objeto — garantir que é array
   if(saved&&!Array.isArray(saved))saved=Object.values(saved).filter(Boolean);
   const po=getData('parc_overrides',{});
-  if(!saved)return base;
+  if(!saved)return base.map(aplicaParcRef);
   // Merge: start with base, override with saved values, add any new saved contas
   const baseIds=base.map(c=>c.id);
+  const todosBaseIds=CONTAS_BASE[ciclo].map(c=>c.id);
   const savedIds=saved.map(c=>c.id);
   // Keep all base contas (with saved overrides if available)
   const merged=base.map(function(bc){
     const sc=saved.find(s=>s.id===bc.id);
     let c=sc?Object.assign({},bc,{val:sc.val,dia:sc.dia,parcTotal:sc.parcTotal,parcAtual:sc.parcAtual,desc:sc.desc||bc.desc}):bc;
+    c=aplicaParcRef(c);
     if(po[c.id]){c=Object.assign({},c,po[c.id]);}
     return c;
   });
   // Add any extra contas in saved that aren't in base (user-added) and not removed
   saved.forEach(function(sc){
-    if(!baseIds.includes(sc.id)&&!removidos.includes(sc.id)){
+    if(!baseIds.includes(sc.id)&&!todosBaseIds.includes(sc.id)&&!removidos.includes(sc.id)){
       let c=Object.assign({},sc);
       if(po[c.id]){c=Object.assign({},c,po[c.id]);}
       merged.push(c);
@@ -620,8 +619,16 @@ function getContas(ciclo){
   return merged;
 
 }
+function mesIdx(m){return m<100?m:m-100+12;}
+function aplicaParcRef(c){
+  if(c&&c.parcRef&&c.parcTotal>0){
+    const a=c.parcRef.atual+(mesIdx(mesSel)-mesIdx(c.parcRef.mes));
+    c=Object.assign({},c,{parcAtual:Math.max(1,Math.min(a,c.parcTotal))});
+  }
+  return c;
+}
 function getValConta(c){const o=getData('val_overrides',{});return o[c.id]!==undefined?o[c.id]:c.val;}
-function getNomeConta(c){const o=getData('nome_overrides',{});return o[c.id]!==undefined?o[c.id]:c.desc;}
+function getNomeConta(c){const o=getData('nome_overrides',{});let n=o[c.id]!==undefined?o[c.id]:c.desc;if(c.parcTotal>0)n=n.replace(/\s*\d+\/\d+\s*$/,'');return n;}
 
 // isPagaMes: conta foi marcada como paga NESTE mês (sai do A pagar)
 function isPagaMes(c){
@@ -826,6 +833,22 @@ window.editarTotalParc=function(ciclo,idx){
   abrirEdit("Total parcelas: "+getNomeConta(c),"Total (0 = sem fim)",c.parcTotal,"number",(novoVal)=>{
     contas[idx].parcTotal=Math.round(novoVal);
     setData("contas_"+ciclo,contas);
+    renderPagar();renderPainel();
+  });
+};
+
+// PAGUEI ATRASADA: lança o valor realmente pago (com juros) como gasto,
+// sem marcar a parcela do mês como paga (ela continua em aberto).
+window.pagueiAtrasada=function(contaId){
+  const contas=[...getContas('ciclo1'),...getContas('ciclo2')];
+  const c=contas.find(x=>x.id===contaId);
+  if(!c)return;
+  abrirEdit('Paguei parcela atrasada','Valor pago, com juros (R$)',getValConta(c),'number',function(v){
+    v=(typeof v==='number')?v:parseValorBR(v);
+    if(!v||v<=0){alert('Informe um valor válido');return;}
+    const gastos=getData('gastos',[]);
+    gastos.push({cat:'outro',desc:getNomeConta(c)+' (parcela atrasada)',val:v,pag:'',sem:getSemAtual(),dt:new Date().toLocaleDateString('pt-BR'),hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})});
+    setData('gastos',gastos);
     renderPagar();renderPainel();
   });
 };
@@ -1174,10 +1197,15 @@ function renderPainel(){
   if(mesSel<=7)al.push({i:'ti-check',c:'#1D9E75',t:'Consultoria recorrente R$ 3.500 ativa até Out/26'});
   if(mesSel===9){const paid=getData('paid',{});if(!paid['negcond'])al.push({i:'ti-star',c:'#1D9E75',t:'Neg. Cond. Jardim Toscana: última parcela!'});}
   if(mesSel===10)al.push({i:'ti-alert-triangle',c:'#BA7517',t:'Consultoria recorrente encerra — receita cai R$ 3.500'});
-  const temPirueta=getGlobal('dividas_paradas',DIVIDAS_PARADAS_BASE).some(d=>d.id==='pirueta'&&d.total>0);
-  if(temPirueta)al.push({i:'ti-alert-circle',c:'#E24B4A',t:'Pirueta R$ 12.000 ainda sem negociação'});
-  if(!getData('receitas',[]).some(r=>r.tipo==='consultoria'))
-    al.push({i:'ti-clock',c:'#BA7517',t:'Consultoria política R$ 6.000 ainda não recebida — lance em Receitas'});
+
+  if(mesSel===getMesAtualAuto()){
+    const paidA=getData('paid',{});
+    const fa=[...getContas('ciclo1'),...getContas('ciclo2')].find(x=>x.id==='finapto');
+    if(fa&&!paidA['finapto']){
+      const atras=new Date().getDate()>fa.dia;
+      al.push({i:'ti-alert-circle',c:atras?'#E24B4A':'#BA7517',t:'Financiamento Apto deste mês '+(atras?'em atraso':'em aberto')+' ('+fmt(getValConta(fa))+')'});
+    }
+  }
 
   const alertasManuais=getGlobal('alertas_manuais',[]).filter(a=>!a.done);
   let alertasHTML=al.map(a=>`<div class="alerta-row"><i class="ti ${a.i}" style="color:${a.c}"></i><span>${a.t}</span></div>`).join('');
@@ -1218,7 +1246,7 @@ function renderPagar(){
               ${nome}
             </span>${isUlt?'<span class="badge badge-green">última!</span>':''}
             ${c.parcTotal>0?`<span class="badge badge-blue" style="cursor:pointer" onclick="event.stopPropagation();editarParcContaDialog('${ciclo}',${contas.indexOf(c)})">${c.parcAtual}/${c.parcTotal}</span>`:''}
-            <br><span class="gray" style="font-size:12px">vence dia ${c.dia}</span>
+            <br><span class="gray" style="font-size:12px">vence dia ${c.dia}</span>${c.id==='finapto'?`<span class="badge badge-blue" style="cursor:pointer;margin-left:6px" onclick="event.stopPropagation();pagueiAtrasada('${c.id}')">Paguei atrasada</span>`:''}
           </div>
           <div style="display:flex;align-items:center;gap:6px">
             <span class="val-tap" style="font-weight:700" onclick="editarValConta('${c.id}',${val})">${fmt(val)}</span>
@@ -1385,22 +1413,19 @@ function renderReceitas(){
 }
 
 function renderParcelas(){
-  const parcelas=[
-    {desc:'Neg. Cond. Jardim Toscana',atual:1,total:3,val:770.10,cor:'#185FA5',termino:'Set/26'},
-    {desc:'Viagem Selena',atual:3,total:7,val:729.85,cor:'#9C27B0',termino:'Nov/26'},
-    {desc:'Carro',atual:1,total:48,val:2100,cor:'#1D9E75',termino:'2030'},
-    {desc:'Neg. Itaú',atual:12,total:61,val:365.08,cor:'#888',termino:'2030'},
-  ];
+  const MN=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   let html='';
-  parcelas.forEach(p=>{
-    const pct=Math.round(p.atual/p.total*100);
-    const restantes=p.total-p.atual;
+  getParcelasAtivas().forEach(p=>{
+    const pct=Math.round(p.parcAtual/p.parcTotal*100);
+    const restantes=p.parcTotal-p.parcAtual;
+    const fim=mesIdx(mesSel)+restantes-1; // idx 1 = Jan/26
+    const termino=MN[((fim-1)%12+12)%12]+'/'+String(26+Math.floor((fim-1)/12));
     html+=`<div style="margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px">
-        <span style="font-weight:600">${p.desc}</span>
-        <span style="color:${p.cor};font-weight:700">${p.atual}/${p.total}</span>
+        <span style="font-weight:600">${p.nome}</span>
+        <span style="color:${p.cor};font-weight:700">${p.parcAtual}/${p.parcTotal}</span>
       </div>
-      <div style="font-size:12px;color:#aaa;margin-bottom:4px">${fmt(p.val)}/mês · ${restantes} restantes · termina ${p.termino}</div>
+      <div style="font-size:12px;color:#aaa;margin-bottom:4px">${fmt(getValConta(p))}/mês · ${restantes} restantes · termina ${termino}</div>
       <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${p.cor}"></div></div>
     </div>`;
   });
@@ -1558,22 +1583,23 @@ function renderChartEvolucao(){
   });
 }
 
+const PARC_CORES={negcond:'#185FA5',viagem_sel_c:'#9C27B0',carro:'#1D9E75',negtiau:'#888',fogao:'#BA7517'};
+function getParcelasAtivas(){
+  return[...getContas('ciclo1'),...getContas('ciclo2')]
+    .filter(c=>c.parcTotal>0&&c.parcAtual<=c.parcTotal&&!(c.parcAtual>=c.parcTotal&&isContaQuitada(c)))
+    .map(c=>Object.assign({},c,{nome:getNomeConta(c),cor:PARC_CORES[c.id]||'#185FA5'}));
+}
 function renderChartParcelas(){
   const el=document.getElementById('chart-parcelas');
   if(!el)return;
-  const parcelas=[
-    {desc:'Neg. Cond.',atual:1,total:3,cor:'#185FA5'},
-    {desc:'Viagem Selena',atual:3,total:7,cor:'#9C27B0'},
-    {desc:'Carro',atual:1,total:48,cor:'#1D9E75'},
-    {desc:'Neg. Itaú',atual:12,total:61,cor:'#888'},
-  ];
-  el.innerHTML=parcelas.map(p=>{
-    const pct=Math.round(p.atual/p.total*100);
-    const restantes=p.total-p.atual;
+  const parcelas=getParcelasAtivas();
+  el.innerHTML=parcelas.length===0?'<div class="gray" style="font-size:14px">Nenhuma parcela em andamento</div>':parcelas.map(p=>{
+    const pct=Math.round(p.parcAtual/p.parcTotal*100);
+    const restantes=p.parcTotal-p.parcAtual;
     return`<div style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-        <span style="font-weight:500;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px">${p.desc}</span>
-        <span style="color:${p.cor};font-weight:600;font-size:12px;white-space:nowrap;flex-shrink:0">${p.atual}/${p.total} · ${restantes} restam</span>
+        <span style="font-weight:500;font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px">${p.nome}</span>
+        <span style="color:${p.cor};font-weight:600;font-size:12px;white-space:nowrap;flex-shrink:0">${p.parcAtual}/${p.parcTotal} · ${restantes} restam</span>
       </div>
       <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${p.cor}"></div></div>
     </div>`;
